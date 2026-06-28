@@ -6,13 +6,15 @@ Calendars
 .. currentmodule:: yfinance
 
 .. autoclass:: Calendars
-   :exclude-members: earnings_calendar, economic_events_calendar, ipo_info_calendar, splits_calendar
+   :exclude-members: calendars, earnings_calendar, economic_events_calendar, ipo_info_calendar, splits_calendar
 
    
    
    .. rubric:: Attributes
    
    
+   .. autoattribute:: calendars
+      :noindex:
    .. autoattribute:: earnings_calendar
       :noindex:
    .. autoattribute:: economic_events_calendar

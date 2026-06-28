@@ -598,9 +598,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(IS-IN, [‘exchange’, ‘NMS’, ‘NYQ’]),</div>
 <div class="line">EquityQuery(LT, [‘epsgrowth.lasttwelvemonths’, 15])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: eodvolume</div>
 </div>
-<div class="line">sortField: eodvolume</div>
 <div class="line">sortType: desc</div>
 </div>
 </td>
@@ -617,9 +616,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(GTE, [‘intradayprice’, 5]),</div>
 <div class="line">EquityQuery(GT, [‘dayvolume’, 15000])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: percentchange</div>
 </div>
-<div class="line">sortField: percentchange</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -636,9 +634,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(GTE, [‘intradayprice’, 5]),</div>
 <div class="line">EquityQuery(GT, [‘dayvolume’, 20000])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: percentchange</div>
 </div>
-<div class="line">sortField: percentchange</div>
 <div class="line">sortType: ASC</div>
 </div>
 </td>
@@ -654,9 +651,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(EQ, [‘sector’, ‘Technology’]),</div>
 <div class="line">EquityQuery(IS-IN, [‘exchange’, ‘NMS’, ‘NYQ’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: eodvolume</div>
 </div>
-<div class="line">sortField: eodvolume</div>
 <div class="line">sortType: desc</div>
 </div>
 </td>
@@ -671,9 +667,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(GTE, [‘intradaymarketcap’, 2000000000]),</div>
 <div class="line">EquityQuery(GT, [‘dayvolume’, 5000000])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: dayvolume</div>
 </div>
-<div class="line">sortField: dayvolume</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -690,9 +685,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(GT, [‘intradayprice’, 1]),</div>
 <div class="line">EquityQuery(GT, [‘avgdailyvol3m’, 200000])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: short_percentage_of_shares_outstanding.value</div>
 </div>
-<div class="line">sortField: short_percentage_of_shares_outstanding.value</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -706,9 +700,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(LT, [‘intradaymarketcap’, 2000000000]),</div>
 <div class="line">EquityQuery(IS-IN, [‘exchange’, ‘NMS’, ‘NYQ’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: eodvolume</div>
 </div>
-<div class="line">sortField: eodvolume</div>
 <div class="line">sortType: desc</div>
 </div>
 </td>
@@ -724,9 +717,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(GTE, [‘epsgrowth.lasttwelvemonths’, 25]),</div>
 <div class="line">EquityQuery(IS-IN, [‘exchange’, ‘NMS’, ‘NYQ’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: eodvolume</div>
 </div>
-<div class="line">sortField: eodvolume</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -742,9 +734,8 @@ Use size instead for custom queries.</p>
 <div class="line">EquityQuery(BTWN, [‘intradaymarketcap’, 10000000000, 100000000000]),</div>
 <div class="line">EquityQuery(IS-IN, [‘exchange’, ‘NMS’, ‘NYQ’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: eodvolume</div>
 </div>
-<div class="line">sortField: eodvolume</div>
 <div class="line">sortType: desc</div>
 </div>
 </td>
@@ -762,9 +753,8 @@ Use size instead for custom queries.</p>
 <div class="line">FundQuery(IS-IN, [‘riskratingoverall’, 1, 2, 3]),</div>
 <div class="line">FundQuery(EQ, [‘exchange’, ‘NAS’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: fundnetassets</div>
 </div>
-<div class="line">sortField: fundnetassets</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -782,9 +772,8 @@ Use size instead for custom queries.</p>
 <div class="line">FundQuery(EQ, [‘categoryname’, ‘High Yield Bond’]),</div>
 <div class="line">FundQuery(EQ, [‘exchange’, ‘NAS’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: fundnetassets</div>
 </div>
-<div class="line">sortField: fundnetassets</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -801,9 +790,8 @@ Use size instead for custom queries.</p>
 <div class="line">FundQuery(LT, [‘annualreturnnavy1categoryrank’, 50]),</div>
 <div class="line">FundQuery(EQ, [‘exchange’, ‘NAS’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: fundnetassets</div>
 </div>
-<div class="line">sortField: fundnetassets</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -820,9 +808,8 @@ Use size instead for custom queries.</p>
 <div class="line">FundQuery(LT, [‘annualreturnnavy1categoryrank’, 50]),</div>
 <div class="line">FundQuery(EQ, [‘exchange’, ‘NAS’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: fundnetassets</div>
 </div>
-<div class="line">sortField: fundnetassets</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -839,9 +826,8 @@ Use size instead for custom queries.</p>
 <div class="line">FundQuery(LT, [‘annualreturnnavy1categoryrank’, 50]),</div>
 <div class="line">FundQuery(EQ, [‘exchange’, ‘NAS’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: fundnetassets</div>
 </div>
-<div class="line">sortField: fundnetassets</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -857,9 +843,8 @@ Use size instead for custom queries.</p>
 <div class="line">FundQuery(GT, [‘initialinvestment’, 1000]),</div>
 <div class="line">FundQuery(EQ, [‘exchange’, ‘NAS’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: percentchange</div>
 </div>
-<div class="line">sortField: percentchange</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -874,9 +859,8 @@ Use size instead for custom queries.</p>
 <div class="line">ETFQuery(IS-IN, [‘performanceratingoverall’, 4, 5]),</div>
 <div class="line">ETFQuery(EQ, [‘region’, ‘us’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: percentchange</div>
 </div>
-<div class="line">sortField: percentchange</div>
 <div class="line">sortType: DESC</div>
 </div>
 </td>
@@ -891,9 +875,8 @@ Use size instead for custom queries.</p>
 <div class="line">ETFQuery(IS-IN, [‘performanceratingoverall’, 4, 5]),</div>
 <div class="line">ETFQuery(GT, [‘intradayprice’, 10])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: annualreportnetexpenseratio</div>
 </div>
-<div class="line">sortField: annualreportnetexpenseratio</div>
 <div class="line">sortType: ASC</div>
 </div>
 </td>
@@ -907,9 +890,8 @@ Use size instead for custom queries.</p>
 <div class="line">ETFQuery(EQ, [‘region’, ‘us’]),</div>
 <div class="line">ETFQuery(EQ, [‘categoryname’, ‘Technology’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: annualreportnetexpenseratio</div>
 </div>
-<div class="line">sortField: annualreportnetexpenseratio</div>
 <div class="line">sortType: ASC</div>
 </div>
 </td>
@@ -923,9 +905,8 @@ Use size instead for custom queries.</p>
 <div class="line">ETFQuery(EQ, [‘region’, ‘us’]),</div>
 <div class="line">ETFQuery(IS-IN, [‘categoryname’, ‘Corporate Bond’, ‘Emerging Markets Bond’, ‘Emerging-Markets Local-Currency Bond’, ‘High Yield Bond’, ‘Intermediate-Term Bond’, ‘Long-Term Bond’, ‘Inflation-Protected Bond’, ‘Multisector Bond’, ‘Nontraditional Bond’, ‘Short-Term Bond’, ‘Ultrashort Bond’, ‘World Bond’])</div>
 </div>
-<div class="line">])</div>
+<div class="line">])       | sortField: annualreportnetexpenseratio</div>
 </div>
-<div class="line">sortField: annualreportnetexpenseratio</div>
 <div class="line">sortType: ASC</div>
 </div>
 </td>
