@@ -1,0 +1,81 @@
+{
+  "next_index": 4,
+  "records": [
+    {
+      "smell": "too-many-statements",
+      "occurrence": {
+        "type": "refactor",
+        "module": "yfinance.multi",
+        "obj": "_download_impl",
+        "line": 120,
+        "column": 0,
+        "endLine": 120,
+        "endColumn": 18,
+        "path": "yfinance\\multi.py",
+        "symbol": "too-many-statements",
+        "message": "Too many statements (61/50)",
+        "message-id": "R0915"
+      },
+      "link": "https://opncd.ai/share/BFlFBsQ1",
+      "image": "01.png",
+      "solucao": "[PREENCHER: descrever solução aplicada]"
+    },
+    {
+      "smell": "too-many-statements",
+      "occurrence": {
+        "type": "refactor",
+        "module": "yfinance.utils",
+        "obj": "fix_Yahoo_returning_live_separate",
+        "line": 668,
+        "column": 0,
+        "endLine": 668,
+        "endColumn": 37,
+        "path": "yfinance\\utils.py",
+        "symbol": "too-many-statements",
+        "message": "Too many statements (53/50)",
+        "message-id": "R0915"
+      },
+      "link": "https://opncd.ai/share/eqVSnrEO",
+      "image": "02.png",
+      "solucao": "[PREENCHER: descrever solução aplicada]"
+    },
+    {
+      "smell": "too-many-statements",
+      "occurrence": {
+        "type": "refactor",
+        "module": "yfinance.utils",
+        "obj": "safe_merge_dfs",
+        "line": 756,
+        "column": 0,
+        "endLine": 756,
+        "endColumn": 18,
+        "path": "yfinance\\utils.py",
+        "symbol": "too-many-statements",
+        "message": "Too many statements (84/50)",
+        "message-id": "R0915"
+      },
+      "link": "https://opncd.ai/share/2OoJdFn7",
+      "image": "03.png",
+      "solucao": "[PREENCHER: descrever solução aplicada]"
+    },
+    {
+      "smell": "too-many-statements",
+      "occurrence": {
+        "type": "refactor",
+        "module": "yfinance.utils",
+        "obj": "generate_list_table_from_dict_universal",
+        "line": 1077,
+        "column": 0,
+        "endLine": 1077,
+        "endColumn": 43,
+        "path": "yfinance\\utils.py",
+        "symbol": "too-many-statements",
+        "message": "Too many statements (72/50)",
+        "message-id": "R0915"
+      },
+      "link": "https://opncd.ai/share/VZzdoKGm",
+      "image": "04.png",
+      "solucao": "[PREENCHER: descrever solução aplicada]"
+    }
+  ]
+}

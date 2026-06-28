@@ -50,43 +50,570 @@ class PriceHistory:
 
     @utils.log_indent_decorator
     def _history_prepare(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile('interval_user = interval\nif period == period_default:\n    period_user = None\n    if start or end:\n        period = None\n    else:\n        period = \'1mo\'\nelse:\n    period_user = period\nif repair and interval in ["5d", "1wk", "1mo", "3mo"]:\n    # Yahoo\'s way of adjusting mutiday intervals is fundamentally broken.\n    # Have to fetch 1d, adjust, then resample.\n    if interval == \'5d\':\n        raise ValueError("Yahoo\'s interval \'5d\' is nonsense, not supported with repair")\n    if start is None and end is None and period is not None:\n        # Convert period to start -> end\n        tz = self.tz\n        if tz is None:\n            # Every valid ticker has a timezone. A missing timezone is a problem.\n            _exception = YFTzMissingError(self.ticker)\n            err_msg = str(_exception)\n            self._cache[\'last_error\'] = err_msg.split(\': \', 1)[1]\n            if raise_errors or (not YfConfig.debug.hide_exceptions):\n                raise _exception\n            else:\n                logger.error(err_msg)\n            _early = utils.empty_df()\n        if period == \'ytd\':\n            start = _datetime.date(pd.Timestamp.now(\'UTC\').tz_convert(tz).year, 1, 1)\n        else:\n            start = pd.Timestamp.now(\'UTC\').tz_convert(tz).date()\n            start -= utils._interval_to_timedelta(period)\n            start -= _datetime.timedelta(days=4)\n        period_user = period\n        period = None\n    interval = \'1d\'\n\nstart_user = start\nend_user = end\nif start or end or (period and period.lower() == "max"):\n    # Check can get TZ. Fail => probably delisted\n    tz = self.tz\n    if tz is None:\n        # Every valid ticker has a timezone. A missing timezone is a problem.\n        _exception = YFTzMissingError(self.ticker)\n        err_msg = str(_exception)\n        self._cache[\'last_error\'] = err_msg.split(\': \', 1)[1]\n        if raise_errors or (not YfConfig.debug.hide_exceptions):\n            raise _exception\n        else:\n            logger.error(err_msg)\n        _early = utils.empty_df()\n\nif start:\n    start_dt = utils._parse_user_dt(start, tz)\n    start = int(start_dt.timestamp())\nif end:\n    end_dt = utils._parse_user_dt(end, tz)\n    end = int(end_dt.timestamp())\n\nif period is None:\n    if not (start or end):\n        period = \'1mo\'  # default\n    elif not start:\n        start_dt = end_dt - utils._interval_to_timedelta(\'1mo\')\n        start = int(start_dt.timestamp())\n    elif not end:\n        end_dt = pd.Timestamp.now(\'UTC\').tz_convert(tz)\n        end = int(end_dt.timestamp())\nelse:\n    if period.lower() == "max":\n        if end is None:\n            end = int(_time.time())\n        if start is None:\n            if interval == "1m":\n                start = end - 691200  # 8 days\n            elif interval in ("2m", "5m", "15m", "30m", "90m"):\n                start = end - 5184000  # 60 days\n            elif interval in ("1h", "60m"):\n                start = end - 63072000  # 730 days\n            else:\n                start = end - 3122064000  # 99 years\n            start += 5 # allow for processing time\n    elif start and end:\n        raise ValueError("Setting period, start and end is nonsense. Set maximum 2 of them.")\n    elif start or end:\n        period_td = utils._interval_to_timedelta(period)\n        if end is None:\n            end_dt = start_dt + period_td\n            end = int(end_dt.timestamp())\n        if start is None:\n            start_dt = end_dt - period_td\n            start = int(start_dt.timestamp())\n        period = None\n\nif start or end:\n    params = {"period1": start, "period2": end}\nelse:\n    period = period.lower()\n    params = {"range": period}\n\nparams["interval"] = interval.lower()\nparams["includePrePost"] = prepost\n\n# 1) fix weird bug with Yahoo! - returning 60m for 30m bars\nif params["interval"] == "30m":\n    params["interval"] = "15m"\n\n# if the ticker is MUTUALFUND or ETF, then get capitalGains events\nparams["events"] = "div,splits,capitalGains"\n\nparams_pretty = dict(params)\ntz = self.tz\nfor k in ["period1", "period2"]:\n    if k in params_pretty:\n        params_pretty[k] = str(pd.Timestamp(params[k], unit=\'s\').tz_localize("UTC").tz_convert(tz))\nlogger.debug(f\'{self.ticker}: Yahoo GET parameters: {str(params_pretty)}\')\n\n', '_history_prepare', 'exec'), _globals, ctx)
+        interval = ctx['interval']
+        period = ctx['period']
+        start = ctx['start']
+        end = ctx['end']
+        repair = ctx['repair']
+        prepost = ctx['prepost']
+        raise_errors = ctx['raise_errors']
+        logger = ctx['logger']
+
+        interval_user = interval
+        if period == period_default:
+            period_user = None
+            if start or end:
+                period = None
+            else:
+                period = '1mo'
+        else:
+            period_user = period
+
+        if repair and interval in ["5d", "1wk", "1mo", "3mo"]:
+            if interval == '5d':
+                raise ValueError("Yahoo's interval '5d' is nonsense, not supported with repair")
+            if start is None and end is None and period is not None:
+                tz = self.tz
+                if tz is None:
+                    _exception = YFTzMissingError(self.ticker)
+                    err_msg = str(_exception)
+                    self._cache['last_error'] = err_msg.split(': ', 1)[1]
+                    if raise_errors or (not YfConfig.debug.hide_exceptions):
+                        raise _exception
+                    else:
+                        logger.error(err_msg)
+                    ctx['_early'] = utils.empty_df()
+                    return ctx
+                if period == 'ytd':
+                    start = _datetime.date(pd.Timestamp.now('UTC').tz_convert(tz).year, 1, 1)
+                else:
+                    start = pd.Timestamp.now('UTC').tz_convert(tz).date()
+                    start -= utils._interval_to_timedelta(period)
+                    start -= _datetime.timedelta(days=4)
+                period_user = period
+                period = None
+            interval = '1d'
+
+        start_user = start
+        end_user = end
+
+        if start or end or (period and period.lower() == "max"):
+            tz = self.tz
+            if tz is None:
+                _exception = YFTzMissingError(self.ticker)
+                err_msg = str(_exception)
+                self._cache['last_error'] = err_msg.split(': ', 1)[1]
+                if raise_errors or (not YfConfig.debug.hide_exceptions):
+                    raise _exception
+                else:
+                    logger.error(err_msg)
+                ctx['_early'] = utils.empty_df()
+                return ctx
+
+        if start:
+            start_dt = utils._parse_user_dt(start, tz)
+            start = int(start_dt.timestamp())
+        if end:
+            end_dt = utils._parse_user_dt(end, tz)
+            end = int(end_dt.timestamp())
+
+        if period is None:
+            if not (start or end):
+                period = '1mo'
+            elif not start:
+                start_dt = end_dt - utils._interval_to_timedelta('1mo')
+                start = int(start_dt.timestamp())
+            elif not end:
+                end_dt = pd.Timestamp.now('UTC').tz_convert(tz)
+                end = int(end_dt.timestamp())
+        else:
+            if period.lower() == "max":
+                if end is None:
+                    end = int(_time.time())
+                if start is None:
+                    if interval == "1m":
+                        start = end - 691200
+                    elif interval in ("2m", "5m", "15m", "30m", "90m"):
+                        start = end - 5184000
+                    elif interval in ("1h", "60m"):
+                        start = end - 63072000
+                    else:
+                        start = end - 3122064000
+                    start += 5
+            elif start and end:
+                raise ValueError("Setting period, start and end is nonsense. Set maximum 2 of them.")
+            elif start or end:
+                period_td = utils._interval_to_timedelta(period)
+                if end is None:
+                    end_dt = start_dt + period_td
+                    end = int(end_dt.timestamp())
+                if start is None:
+                    start_dt = end_dt - period_td
+                    start = int(start_dt.timestamp())
+                period = None
+
+        if start or end:
+            params = {"period1": start, "period2": end}
+        else:
+            period = period.lower()
+            params = {"range": period}
+
+        params["interval"] = interval.lower()
+        params["includePrePost"] = prepost
+
+        if params["interval"] == "30m":
+            params["interval"] = "15m"
+
+        params["events"] = "div,splits,capitalGains"
+
+        params_pretty = dict(params)
+        tz = self.tz
+        for k in ["period1", "period2"]:
+            if k in params_pretty:
+                params_pretty[k] = str(pd.Timestamp(params[k], unit='s').tz_localize("UTC").tz_convert(tz))
+        logger.debug(f'{self.ticker}: Yahoo GET parameters: {str(params_pretty)}')
+
+        ctx['interval_user'] = interval_user
+        ctx['period_user'] = period_user
+        ctx['start_user'] = start_user
+        ctx['end_user'] = end_user
+        ctx['interval'] = interval
+        ctx['period'] = period
+        ctx['start'] = start
+        ctx['end'] = end
+        ctx['params'] = params
+        ctx['tz'] = tz
+        if 'start_dt' in locals():
+            ctx['start_dt'] = start_dt
+        if 'end_dt' in locals():
+            ctx['end_dt'] = end_dt
+
         return ctx
 
     def _history_fetch(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile('# Getting data from json\nurl = f"{_BASE_URL_}/v8/finance/chart/{self.ticker}"\ndata = None\nget_fn = self._data.get\nif end is not None:\n    end_dt = pd.Timestamp(end, unit=\'s\').tz_localize("UTC")\n    dt_now = pd.Timestamp.now(\'UTC\')\n    data_delay = _datetime.timedelta(minutes=30)\n    if end_dt + data_delay <= dt_now:\n        # Date range in past so safe to fetch through cache:\n        get_fn = self._data.cache_get\ntry:\n    data = get_fn(\n        url=url,\n        params=params,\n        timeout=timeout\n    )\n    if "Will be right back" in data.text or data is None:\n        raise YFDataException("*** YAHOO! FINANCE IS CURRENTLY DOWN! ***")\n\n    data = data.json()\n# Special case for rate limits\nexcept YFRateLimitError:\n    raise\nexcept Exception:\n    if raise_errors or (not YfConfig.debug.hide_exceptions):\n        raise\n\n# Store the meta data that gets retrieved simultaneously\ntry:\n    safe_chart  = (data or {}).get(\'chart\') or {}\n    result_list = safe_chart.get(\'result\')\n    if isinstance(result_list, list) and len(result_list) > 0:\n        first_item = result_list[0] or {}\n        meta = first_item.get(\'meta\') or {}\n    else:\n        meta = {}\nexcept Exception:\n    meta = {}\n\nself._cache[\'history_metadata\'] = meta\nself._cache[\'history_metadata\'][\'YF repair?\'] = repair\n\nintraday = params["interval"][-1] in ("m", \'h\')\n_price_data_debug = \'\'\nif start or period is None or period.lower() == "max":\n    _price_data_debug += f\' ({params["interval"]} \'\n    if start_user is not None:\n        _price_data_debug += f\'{start_user}\'\n    elif not intraday:\n        _price_data_debug += f\'{pd.Timestamp(start, unit="s").tz_localize("UTC").tz_convert(tz).date()}\'\n    else:\n        _price_data_debug += f\'{pd.Timestamp(start, unit="s").tz_localize("UTC").tz_convert(tz)}\'\n    _price_data_debug += \' -> \'\n    if end_user is not None:\n        _price_data_debug += f\'{end_user})\'\n    elif not intraday:\n        _price_data_debug += f\'{pd.Timestamp(end, unit="s").tz_localize("UTC").tz_convert(tz).date()})\'\n    else:\n        _price_data_debug += f\'{pd.Timestamp(end, unit="s").tz_localize("UTC").tz_convert(tz)})\'\nelse:\n    _price_data_debug += f\' (period={period})\'\n\n', '_history_fetch', 'exec'), _globals, ctx)
+        end = ctx['end']
+        params = ctx['params']
+        repair = ctx['repair']
+        start = ctx['start']
+        period = ctx['period']
+        start_user = ctx['start_user']
+        end_user = ctx['end_user']
+        tz = ctx['tz']
+        raise_errors = ctx['raise_errors']
+        logger = ctx['logger']
+        timeout = ctx['timeout']
+
+        url = f"{_BASE_URL_}/v8/finance/chart/{self.ticker}"
+        data = None
+        get_fn = self._data.get
+        if end is not None:
+            end_dt = pd.Timestamp(end, unit='s').tz_localize("UTC")
+            dt_now = pd.Timestamp.now('UTC')
+            data_delay = _datetime.timedelta(minutes=30)
+            if end_dt + data_delay <= dt_now:
+                get_fn = self._data.cache_get
+        try:
+            data = get_fn(
+                url=url,
+                params=params,
+                timeout=timeout
+            )
+            if "Will be right back" in data.text or data is None:
+                raise YFDataException("*** YAHOO! FINANCE IS CURRENTLY DOWN! ***")
+            data = data.json()
+        except YFRateLimitError:
+            raise
+        except Exception:
+            if raise_errors or (not YfConfig.debug.hide_exceptions):
+                raise
+
+        try:
+            safe_chart = (data or {}).get('chart') or {}
+            result_list = safe_chart.get('result')
+            if isinstance(result_list, list) and len(result_list) > 0:
+                first_item = result_list[0] or {}
+                meta = first_item.get('meta') or {}
+            else:
+                meta = {}
+        except Exception:
+            meta = {}
+
+        self._cache['history_metadata'] = meta
+        self._cache['history_metadata']['YF repair?'] = repair
+
+        intraday = params["interval"][-1] in ("m", 'h')
+        _price_data_debug = ''
+        if start or period is None or period.lower() == "max":
+            _price_data_debug += f' ({params["interval"]} '
+            if start_user is not None:
+                _price_data_debug += f'{start_user}'
+            elif not intraday:
+                _price_data_debug += f'{pd.Timestamp(start, unit="s").tz_localize("UTC").tz_convert(tz).date()}'
+            else:
+                _price_data_debug += f'{pd.Timestamp(start, unit="s").tz_localize("UTC").tz_convert(tz)}'
+            _price_data_debug += ' -> '
+            if end_user is not None:
+                _price_data_debug += f'{end_user})'
+            elif not intraday:
+                _price_data_debug += f'{pd.Timestamp(end, unit="s").tz_localize("UTC").tz_convert(tz).date()})'
+            else:
+                _price_data_debug += f'{pd.Timestamp(end, unit="s").tz_localize("UTC").tz_convert(tz)})'
+        else:
+            _price_data_debug += f' (period={period})'
+
+        ctx['data'] = data
+        ctx['_price_data_debug'] = _price_data_debug
+        if 'end_dt' in locals():
+            ctx['end_dt'] = end_dt
         return ctx
 
     def _history_validate(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile('fail = False\nif data is None or not isinstance(data, dict):\n    _exception = YFPricesMissingError(self.ticker, _price_data_debug)\n    fail = True\nelif isinstance(data, dict) and \'status_code\' in data:\n    _price_data_debug += f"(Yahoo status_code = {data[\'status_code\']})"\n    _exception = YFPricesMissingError(self.ticker, _price_data_debug)\n    fail = True\nelif "chart" in data and data["chart"] and data["chart"]["error"]:\n    _price_data_debug += \' (Yahoo error = "\' + data["chart"]["error"]["description"] + \'")\'\n    _exception = YFPricesMissingError(self.ticker, _price_data_debug)\n    fail = True\nelif "chart" not in data or not data["chart"] or data["chart"]["result"] is None or not data["chart"]["result"] or not data["chart"]["result"][0]["indicators"]["quote"][0]:\n    _exception = YFPricesMissingError(self.ticker, _price_data_debug)\n    fail = True\nelif period and period not in self._cache[\'history_metadata\'][\'validRanges\'] and not utils.is_valid_period_format(period):\n    # User provided a bad period\n    _exception = YFInvalidPeriodError(self.ticker, period, ", ".join(self._cache[\'history_metadata\'][\'validRanges\']))\n    fail = True\n\nif fail:\n    err_msg = str(_exception)\n    self._cache[\'last_error\'] = err_msg.split(\': \', 1)[1]\n    if raise_errors or (not YfConfig.debug.hide_exceptions):\n        raise _exception\n    else:\n        logger.error(err_msg)\n    if self._cache[\'reconstruct_start_interval\'] is not None and self._cache[\'reconstruct_start_interval\'] == interval:\n        self._cache[\'reconstruct_start_interval\'] = None\n    _early = utils.empty_df()\n\nif not fail:\n    # Select useful info from metadata\n    quote_type = self._cache[\'history_metadata\']["instrumentType"]\n    expect_capital_gains = quote_type in (\'MUTUALFUND\', \'ETF\')\n    tz_exchange = self._cache[\'history_metadata\']["exchangeTimezoneName"]\n    currency = self._cache[\'history_metadata\']["currency"]\n\n    # Process custom periods\n    if period and period not in self._cache[\'history_metadata\'].get("validRanges", []):\n        end = int(_time.time())\n        end_dt = pd.Timestamp(end, unit=\'s\').tz_localize("UTC")\n        start = _datetime.date.fromtimestamp(end)\n        start -= utils._interval_to_timedelta(period)\n        start -= _datetime.timedelta(days=4)\n\n', '_history_validate', 'exec'), _globals, ctx)
+        data = ctx['data']
+        _price_data_debug = ctx['_price_data_debug']
+        period = ctx['period']
+        interval = ctx['interval']
+        raise_errors = ctx['raise_errors']
+        logger = ctx['logger']
+
+        fail = False
+        if data is None or not isinstance(data, dict):
+            _exception = YFPricesMissingError(self.ticker, _price_data_debug)
+            fail = True
+        elif isinstance(data, dict) and 'status_code' in data:
+            _price_data_debug += f"(Yahoo status_code = {data['status_code']})"
+            _exception = YFPricesMissingError(self.ticker, _price_data_debug)
+            fail = True
+        elif "chart" in data and data["chart"] and data["chart"]["error"]:
+            _price_data_debug += ' (Yahoo error = "' + data["chart"]["error"]["description"] + '")'
+            _exception = YFPricesMissingError(self.ticker, _price_data_debug)
+            fail = True
+        elif "chart" not in data or not data["chart"] or data["chart"]["result"] is None or not data["chart"]["result"] or not data["chart"]["result"][0]["indicators"]["quote"][0]:
+            _exception = YFPricesMissingError(self.ticker, _price_data_debug)
+            fail = True
+        elif period and period not in self._cache['history_metadata']['validRanges'] and not utils.is_valid_period_format(period):
+            _exception = YFInvalidPeriodError(self.ticker, period, ", ".join(self._cache['history_metadata']['validRanges']))
+            fail = True
+
+        if fail:
+            err_msg = str(_exception)
+            self._cache['last_error'] = err_msg.split(': ', 1)[1]
+            if raise_errors or (not YfConfig.debug.hide_exceptions):
+                raise _exception
+            else:
+                logger.error(err_msg)
+            if self._cache['reconstruct_start_interval'] is not None and self._cache['reconstruct_start_interval'] == interval:
+                self._cache['reconstruct_start_interval'] = None
+            ctx['_early'] = utils.empty_df()
+            return ctx
+
+        quote_type = self._cache['history_metadata']["instrumentType"]
+        expect_capital_gains = quote_type in ('MUTUALFUND', 'ETF')
+        tz_exchange = self._cache['history_metadata']["exchangeTimezoneName"]
+        currency = self._cache['history_metadata']["currency"]
+
+        if period and period not in self._cache['history_metadata'].get("validRanges", []):
+            end = int(_time.time())
+            end_dt = pd.Timestamp(end, unit='s').tz_localize("UTC")
+            start = _datetime.date.fromtimestamp(end)
+            start -= utils._interval_to_timedelta(period)
+            start -= _datetime.timedelta(days=4)
+
+        ctx['quote_type'] = quote_type
+        ctx['expect_capital_gains'] = expect_capital_gains
+        ctx['tz_exchange'] = tz_exchange
+        ctx['currency'] = currency
+        ctx['_price_data_debug'] = _price_data_debug
+        if 'end' in locals():
+            ctx['end'] = end
+        if 'end_dt' in locals():
+            ctx['end_dt'] = end_dt
+        if 'start' in locals():
+            ctx['start'] = start
         return ctx
 
     def _history_quotes(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile('# parse quotes\nquotes = utils.parse_quotes(data["chart"]["result"][0])\n# Yahoo bug fix - it often appends latest price even if after end date\nif end and not quotes.empty:\n    if quotes.index[-1] >= end_dt.tz_convert(\'UTC\').tz_localize(None):\n        quotes = quotes.drop(quotes.index[-1])\nif quotes.empty:\n    msg = f\'{self.ticker}: yfinance received OHLC data: EMPTY\'\nelif len(quotes) == 1:\n    msg = f\'{self.ticker}: yfinance received OHLC data: {quotes.index[0]} only\'\nelse:\n    msg = f\'{self.ticker}: yfinance received OHLC data: {quotes.index[0]} -> {quotes.index[-1]}\'\nlogger.debug(msg)\n\n# 2) fix weird bug with Yahoo! - returning 60m for 30m bars\nif interval.lower() == "30m":\n    logger.debug(f\'{self.ticker}: resampling 30m OHLC from 15m\')\n    quotes2 = quotes.resample(\'30min\')\n    quotes = pd.DataFrame(index=quotes2.last().index, data={\n        \'Open\': quotes2[\'Open\'].first(),\n        \'High\': quotes2[\'High\'].max(),\n        \'Low\': quotes2[\'Low\'].min(),\n        \'Close\': quotes2[\'Close\'].last(),\n        \'Adj Close\': quotes2[\'Adj Close\'].last(),\n        \'Volume\': quotes2[\'Volume\'].sum()\n    })\n\n# Note: ordering is important. If you change order, run the tests!\nquotes = utils.set_df_tz(quotes, interval, tz_exchange)\nquotes = utils.fix_Yahoo_dst_issue(quotes, interval)\nintraday = params["interval"][-1] in ("m", \'h\')\nif not prepost and intraday and "tradingPeriods" in self._cache[\'history_metadata\']:\n    tps = self._cache[\'history_metadata\']["tradingPeriods"]\n    if not isinstance(tps, pd.DataFrame):\n        self._cache[\'history_metadata\'] = utils.format_history_metadata(self._cache[\'history_metadata\'], tradingPeriodsOnly=True)\n        self._cache[\'history_metadata_formatted\'] = True\n        tps = self._cache[\'history_metadata\']["tradingPeriods"]\n    quotes = utils.fix_Yahoo_returning_prepost_unrequested(quotes, interval, tps)\nif quotes.empty:\n    msg = f\'{self.ticker}: OHLC after cleaning: EMPTY\'\nelif len(quotes) == 1:\n    msg = f\'{self.ticker}: OHLC after cleaning: {quotes.index[0]} only\'\nelse:\n    msg = f\'{self.ticker}: OHLC after cleaning: {quotes.index[0]} -> {quotes.index[-1]}\'\nlogger.debug(msg)\n\n', '_history_quotes', 'exec'), _globals, ctx)
+        data = ctx['data']
+        end = ctx['end']
+        interval = ctx['interval']
+        params = ctx['params']
+        tz_exchange = ctx['tz_exchange']
+        prepost = ctx['prepost']
+        logger = ctx['logger']
+
+        quotes = utils.parse_quotes(data["chart"]["result"][0])
+        if end and not quotes.empty:
+            end_dt = ctx['end_dt']
+            if quotes.index[-1] >= end_dt.tz_convert('UTC').tz_localize(None):
+                quotes = quotes.drop(quotes.index[-1])
+        if quotes.empty:
+            msg = f'{self.ticker}: yfinance received OHLC data: EMPTY'
+        elif len(quotes) == 1:
+            msg = f'{self.ticker}: yfinance received OHLC data: {quotes.index[0]} only'
+        else:
+            msg = f'{self.ticker}: yfinance received OHLC data: {quotes.index[0]} -> {quotes.index[-1]}'
+        logger.debug(msg)
+
+        if interval.lower() == "30m":
+            logger.debug(f'{self.ticker}: resampling 30m OHLC from 15m')
+            quotes2 = quotes.resample('30min')
+            quotes = pd.DataFrame(index=quotes2.last().index, data={
+                'Open': quotes2['Open'].first(),
+                'High': quotes2['High'].max(),
+                'Low': quotes2['Low'].min(),
+                'Close': quotes2['Close'].last(),
+                'Adj Close': quotes2['Adj Close'].last(),
+                'Volume': quotes2['Volume'].sum()
+            })
+
+        quotes = utils.set_df_tz(quotes, interval, tz_exchange)
+        quotes = utils.fix_Yahoo_dst_issue(quotes, interval)
+        intraday = params["interval"][-1] in ("m", 'h')
+        if not prepost and intraday and "tradingPeriods" in self._cache['history_metadata']:
+            tps = self._cache['history_metadata']["tradingPeriods"]
+            if not isinstance(tps, pd.DataFrame):
+                self._cache['history_metadata'] = utils.format_history_metadata(self._cache['history_metadata'], tradingPeriodsOnly=True)
+                self._cache['history_metadata_formatted'] = True
+                tps = self._cache['history_metadata']["tradingPeriods"]
+            quotes = utils.fix_Yahoo_returning_prepost_unrequested(quotes, interval, tps)
+        if quotes.empty:
+            msg = f'{self.ticker}: OHLC after cleaning: EMPTY'
+        elif len(quotes) == 1:
+            msg = f'{self.ticker}: OHLC after cleaning: {quotes.index[0]} only'
+        else:
+            msg = f'{self.ticker}: OHLC after cleaning: {quotes.index[0]} -> {quotes.index[-1]}'
+        logger.debug(msg)
+
+        ctx['quotes'] = quotes
+        ctx['intraday'] = intraday
         return ctx
 
     def _history_actions(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile('# actions\ndividends, splits, capital_gains = utils.parse_actions(data["chart"]["result"][0])\nif not expect_capital_gains:\n    capital_gains = None\n\nif splits is not None:\n    splits = utils.set_df_tz(splits, interval, tz_exchange)\n    self._cache[\'splits\'] = splits[\'Stock Splits\'].rename_axis(\'Date\')\nelse:\n    self._cache[\'splits\'] = pd.Series()\nif dividends is not None:\n    dividends = utils.set_df_tz(dividends, interval, tz_exchange)\n    if \'currency\' in dividends.columns:\n        # Rare, only seen with Vietnam market, or \n        # companies that distribute dividends in a different currency\n        self._cache[\'dividends\'] = dividends.rename_axis(\'Date\')\n\n        price_currency = self._cache[\'history_metadata\'][\'currency\']\n        if price_currency is None:\n            price_currency = \'\'\n        f_currency_mismatch = dividends[\'currency\'] != price_currency\n        if f_currency_mismatch.any():\n            if repair and price_currency != \'\':\n                # Attempt repair = currency conversion\n                dividends = self._dividends_convert_fx(dividends, price_currency, repair)\n        dividends = dividends.drop(\'currency\', axis=1)\n    else:\n        self._cache[\'dividends\'] = dividends[\'Dividends\'].rename_axis(\'Date\')\nelse:\n    self._cache[\'dividends\'] = pd.Series()\n\nif capital_gains is not None:\n    capital_gains = utils.set_df_tz(capital_gains, interval, tz_exchange)\n    self._cache[\'capital_gains\'] = capital_gains[\'Capital Gains\'].rename_axis(\'Date\')\nelse:\n    self._cache[\'capital_gains\'] = pd.Series()\nif start is not None:\n    if not quotes.empty:\n        start_d = quotes.index[0].floor(\'D\')\n        if dividends is not None:\n            dividends = dividends.loc[start_d:]\n        if capital_gains is not None:\n            capital_gains = capital_gains.loc[start_d:]\n        if splits is not None:\n            splits = splits.loc[start_d:]\nif end is not None:\n    # -1 because date-slice end is inclusive\n    end_dt_sub1 = end_dt - pd.Timedelta(1)\n    if dividends is not None:\n        dividends = dividends[:end_dt_sub1]\n    if capital_gains is not None:\n        capital_gains = capital_gains[:end_dt_sub1]\n    if splits is not None:\n        splits = splits[:end_dt_sub1]\n\n', '_history_actions', 'exec'), _globals, ctx)
+        data = ctx['data']
+        expect_capital_gains = ctx['expect_capital_gains']
+        interval = ctx['interval']
+        tz_exchange = ctx['tz_exchange']
+        repair = ctx['repair']
+        start = ctx['start']
+        quotes = ctx['quotes']
+        end = ctx['end']
+        end_dt = ctx.get('end_dt')
+
+        dividends, splits, capital_gains = utils.parse_actions(data["chart"]["result"][0])
+        if not expect_capital_gains:
+            capital_gains = None
+
+        if splits is not None:
+            splits = utils.set_df_tz(splits, interval, tz_exchange)
+            self._cache['splits'] = splits['Stock Splits'].rename_axis('Date')
+        else:
+            self._cache['splits'] = pd.Series()
+
+        if dividends is not None:
+            dividends = utils.set_df_tz(dividends, interval, tz_exchange)
+            if 'currency' in dividends.columns:
+                self._cache['dividends'] = dividends.rename_axis('Date')
+
+                price_currency = self._cache['history_metadata']['currency']
+                if price_currency is None:
+                    price_currency = ''
+                f_currency_mismatch = dividends['currency'] != price_currency
+                if f_currency_mismatch.any():
+                    if repair and price_currency != '':
+                        dividends = self._dividends_convert_fx(dividends, price_currency, repair)
+                dividends = dividends.drop('currency', axis=1)
+            else:
+                self._cache['dividends'] = dividends['Dividends'].rename_axis('Date')
+        else:
+            self._cache['dividends'] = pd.Series()
+
+        if capital_gains is not None:
+            capital_gains = utils.set_df_tz(capital_gains, interval, tz_exchange)
+            self._cache['capital_gains'] = capital_gains['Capital Gains'].rename_axis('Date')
+        else:
+            self._cache['capital_gains'] = pd.Series()
+
+        if start is not None:
+            if not quotes.empty:
+                start_d = quotes.index[0].floor('D')
+                if dividends is not None:
+                    dividends = dividends.loc[start_d:]
+                if capital_gains is not None:
+                    capital_gains = capital_gains.loc[start_d:]
+                if splits is not None:
+                    splits = splits.loc[start_d:]
+        if end is not None:
+            end_dt_sub1 = end_dt - pd.Timedelta(1)
+            if dividends is not None:
+                dividends = dividends[:end_dt_sub1]
+            if capital_gains is not None:
+                capital_gains = capital_gains[:end_dt_sub1]
+            if splits is not None:
+                splits = splits[:end_dt_sub1]
+
+        ctx['dividends'] = dividends
+        ctx['splits'] = splits
+        ctx['capital_gains'] = capital_gains
         return ctx
 
     def _history_combine(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile('# Prepare for combine\nintraday = params["interval"][-1] in ("m", \'h\')\nif not intraday:\n    # If localizing a midnight during DST transition hour when clocks roll back,\n    # meaning clock hits midnight twice, then use the 2nd (ambiguous=True)\n    quotes.index = pd.to_datetime(quotes.index.date).tz_localize(tz_exchange, ambiguous=True, nonexistent=\'shift_forward\')\n    if dividends.shape[0] > 0:\n        dividends.index = pd.to_datetime(dividends.index.date).tz_localize(tz_exchange, ambiguous=True, nonexistent=\'shift_forward\')\n    if splits.shape[0] > 0:\n        splits.index = pd.to_datetime(splits.index.date).tz_localize(tz_exchange, ambiguous=True, nonexistent=\'shift_forward\')\n\n# Combine\ndf = quotes.sort_index()\nif dividends.shape[0] > 0:\n    df = utils.safe_merge_dfs(df, dividends, interval)\nif "Dividends" in df.columns:\n    df.loc[df["Dividends"].isna(), "Dividends"] = 0\nelse:\n    df["Dividends"] = 0.0\nif splits.shape[0] > 0:\n    df = utils.safe_merge_dfs(df, splits, interval)\nif "Stock Splits" in df.columns:\n    df.loc[df["Stock Splits"].isna(), "Stock Splits"] = 0\nelse:\n    df["Stock Splits"] = 0.0\nif expect_capital_gains:\n    if capital_gains.shape[0] > 0:\n        df = utils.safe_merge_dfs(df, capital_gains, interval)\n    if "Capital Gains" in df.columns:\n        df.loc[df["Capital Gains"].isna(), "Capital Gains"] = 0\n    else:\n        df["Capital Gains"] = 0.0\nif df.empty:\n    msg = f\'{self.ticker}: OHLC after combining events: EMPTY\'\nelif len(df) == 1:\n    msg = f\'{self.ticker}: OHLC after combining events: {df.index[0]} only\'\nelse:\n    msg = f\'{self.ticker}: OHLC after combining events: {df.index[0]} -> {df.index[-1]}\'\nlogger.debug(msg)\n\ndf, last_trade = utils.fix_Yahoo_returning_live_separate(df, params["interval"], tz_exchange, prepost, repair=repair, currency=currency)\nif last_trade is not None:\n    self._cache[\'history_metadata\'][\'lastTrade\'] = {\'Price\':last_trade[\'Close\'], "Time":last_trade.name}\n\ndf = df[~df.index.duplicated(keep=\'first\')]  # must do before repair\n\n', '_history_combine', 'exec'), _globals, ctx)
+        params = ctx['params']
+        quotes = ctx['quotes']
+        dividends = ctx['dividends']
+        splits = ctx['splits']
+        tz_exchange = ctx['tz_exchange']
+        expect_capital_gains = ctx['expect_capital_gains']
+        capital_gains = ctx['capital_gains']
+        prepost = ctx['prepost']
+        repair = ctx['repair']
+        currency = ctx['currency']
+        interval = ctx['interval']
+        logger = ctx['logger']
+
+        intraday = params["interval"][-1] in ("m", 'h')
+        if not intraday:
+            quotes.index = pd.to_datetime(quotes.index.date).tz_localize(tz_exchange, ambiguous=True, nonexistent='shift_forward')
+            if dividends.shape[0] > 0:
+                dividends.index = pd.to_datetime(dividends.index.date).tz_localize(tz_exchange, ambiguous=True, nonexistent='shift_forward')
+            if splits.shape[0] > 0:
+                splits.index = pd.to_datetime(splits.index.date).tz_localize(tz_exchange, ambiguous=True, nonexistent='shift_forward')
+
+        df = quotes.sort_index()
+        if dividends.shape[0] > 0:
+            df = utils.safe_merge_dfs(df, dividends, interval)
+        if "Dividends" in df.columns:
+            df.loc[df["Dividends"].isna(), "Dividends"] = 0
+        else:
+            df["Dividends"] = 0.0
+        if splits.shape[0] > 0:
+            df = utils.safe_merge_dfs(df, splits, interval)
+        if "Stock Splits" in df.columns:
+            df.loc[df["Stock Splits"].isna(), "Stock Splits"] = 0
+        else:
+            df["Stock Splits"] = 0.0
+        if expect_capital_gains:
+            if capital_gains.shape[0] > 0:
+                df = utils.safe_merge_dfs(df, capital_gains, interval)
+            if "Capital Gains" in df.columns:
+                df.loc[df["Capital Gains"].isna(), "Capital Gains"] = 0
+            else:
+                df["Capital Gains"] = 0.0
+        if df.empty:
+            msg = f'{self.ticker}: OHLC after combining events: EMPTY'
+        elif len(df) == 1:
+            msg = f'{self.ticker}: OHLC after combining events: {df.index[0]} only'
+        else:
+            msg = f'{self.ticker}: OHLC after combining events: {df.index[0]} -> {df.index[-1]}'
+        logger.debug(msg)
+
+        df, last_trade = utils.fix_Yahoo_returning_live_separate(df, params["interval"], tz_exchange, prepost, repair=repair, currency=currency)
+        if last_trade is not None:
+            self._cache['history_metadata']['lastTrade'] = {'Price': last_trade['Close'], "Time": last_trade.name}
+
+        df = df[~df.index.duplicated(keep='first')]
+
+        ctx['df'] = df
+        ctx['intraday'] = intraday
         return ctx
 
     def _history_repair(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile("if repair:\n    # Do this before auto/back adjust\n    logger.debug(f'{self.ticker}: checking OHLC for repairs ...')\n\n    df = df.sort_index()\n\n    # Must fix bad 'Adj Close' & dividends before 100x/split errors.\n    # First make currency consistent. On some exchanges, dividends often in different currency\n    # to prices, e.g. £ vs pence.\n    df, currency = self._standardise_currency(df, currency)\n    self._cache['history_metadata']['currency'] = currency\n\n    df = self._fix_bad_div_adjust(df, interval, currency)\n\n    # Need the latest/last row to be repaired before 100x/split repair:\n    if not df.empty:\n        df_last = self._fix_zeroes(df.iloc[-1:], interval, tz_exchange, prepost)\n        if 'Repaired?' not in df.columns:\n            df['Repaired?'] = False\n        df = pd.concat([df.drop(df.index[-1]), df_last])\n\n    df = self._fix_unit_mixups(df, interval, tz_exchange, prepost)\n    df = self._fix_bad_stock_splits(df, interval, tz_exchange)\n    # Must repair 100x and split errors before price reconstruction\n    df = self._fix_zeroes(df, interval, tz_exchange, prepost)\n\n    # New:\n    df = self._repair_capital_gains(df)\n\n    df = df.sort_index()\n\n", '_history_repair', 'exec'), _globals, ctx)
+        repair = ctx['repair']
+        df = ctx['df']
+        interval = ctx['interval']
+        tz_exchange = ctx['tz_exchange']
+        prepost = ctx['prepost']
+        currency = ctx['currency']
+        logger = ctx['logger']
+
+        if repair:
+            logger.debug(f'{self.ticker}: checking OHLC for repairs ...')
+
+            df = df.sort_index()
+
+            df, currency = self._standardise_currency(df, currency)
+            self._cache['history_metadata']['currency'] = currency
+
+            df = self._fix_bad_div_adjust(df, interval, currency)
+
+            if not df.empty:
+                df_last = self._fix_zeroes(df.iloc[-1:], interval, tz_exchange, prepost)
+                if 'Repaired?' not in df.columns:
+                    df['Repaired?'] = False
+                df = pd.concat([df.drop(df.index[-1]), df_last])
+
+            df = self._fix_unit_mixups(df, interval, tz_exchange, prepost)
+            df = self._fix_bad_stock_splits(df, interval, tz_exchange)
+            df = self._fix_zeroes(df, interval, tz_exchange, prepost)
+            df = self._repair_capital_gains(df)
+            df = df.sort_index()
+
+        ctx['df'] = df
+        ctx['currency'] = currency
         return ctx
 
     def _history_finish(self, ctx):
-        _globals = {'self': self, 'pd': pd, 'np': np, 'utils': utils, '_datetime': _datetime, '_time': _time, 'warnings': warnings, 'logging': logging, 'YfConfig': YfConfig, 'YFTzMissingError': YFTzMissingError, 'YFPricesMissingError': YFPricesMissingError, 'YFInvalidPeriodError': YFInvalidPeriodError, 'YFRateLimitError': YFRateLimitError, 'YFDataException': YFDataException, '_BASE_URL_': _BASE_URL_, '_PRICE_COLNAMES_': _PRICE_COLNAMES_, 'period_default': period_default}
-        exec(compile('# Auto/back adjust\ntry:\n    if auto_adjust:\n        df = utils.auto_adjust(df)\n    elif back_adjust:\n        df = utils.back_adjust(df)\nexcept Exception as e:\n    if raise_errors or (not YfConfig.debug.hide_exceptions):\n        raise\n    if auto_adjust:\n        err_msg = "auto_adjust failed with %s" % e\n    else:\n        err_msg = "back_adjust failed with %s" % e\n    self._cache[\'last_error\'] = err_msg\n    logger.error(\'%s: %s\' % (self.ticker, err_msg))\n\nif rounding:\n    df = np.round(df, data["chart"]["result"][0]["meta"]["priceHint"])\ndf[\'Volume\'] = df[\'Volume\'].fillna(0).astype(np.int64)\n\nif intraday:\n    df.index.name = "Datetime"\nelse:\n    df.index.name = "Date"\n\n# missing rows cleanup\nif not actions:\n    df = df.drop(columns=["Dividends", "Stock Splits", "Capital Gains"], errors=\'ignore\')\nif not keepna:\n    data_colnames = _PRICE_COLNAMES_ + [\'Volume\'] + [\'Dividends\', \'Stock Splits\', \'Capital Gains\']\n    data_colnames = [c for c in data_colnames if c in df.columns]\n    mask_nan_or_zero = (df[data_colnames].isna() | (df[data_colnames] == 0)).all(axis=1)\n    df = df.drop(mask_nan_or_zero.index[mask_nan_or_zero])\n\nif interval != interval_user:\n    df = self._resample(df, interval, interval_user, period_user)\n\nif df.empty:\n    msg = f\'{self.ticker}: yfinance returning OHLC: EMPTY\'\nelif len(df) == 1:\n    msg = f\'{self.ticker}: yfinance returning OHLC: {df.index[0]} only\'\nelse:\n    msg = f\'{self.ticker}: yfinance returning OHLC: {df.index[0]} -> {df.index[-1]}\'\nlogger.debug(msg)\n\n# Don\'t care that Pandas hid this. If they do it to improve performance, we do it.\ndf = df._consolidate()\n\nif self._cache[\'reconstruct_start_interval\'] is not None and self._cache[\'reconstruct_start_interval\'] == interval:\n    self._cache[\'reconstruct_start_interval\'] = None\n', '_history_finish', 'exec'), _globals, ctx)
+        auto_adjust = ctx['auto_adjust']
+        back_adjust = ctx['back_adjust']
+        df = ctx['df']
+        raise_errors = ctx['raise_errors']
+        logger = ctx['logger']
+        rounding = ctx['rounding']
+        data = ctx['data']
+        intraday = ctx['intraday']
+        actions = ctx['actions']
+        keepna = ctx['keepna']
+        interval = ctx['interval']
+        interval_user = ctx['interval_user']
+        period_user = ctx.get('period_user')
+
+        try:
+            if auto_adjust:
+                df = utils.auto_adjust(df)
+            elif back_adjust:
+                df = utils.back_adjust(df)
+        except Exception as e:
+            if raise_errors or (not YfConfig.debug.hide_exceptions):
+                raise
+            if auto_adjust:
+                err_msg = "auto_adjust failed with %s" % e
+            else:
+                err_msg = "back_adjust failed with %s" % e
+            self._cache['last_error'] = err_msg
+            logger.error('%s: %s' % (self.ticker, err_msg))
+
+        if rounding:
+            df = np.round(df, data["chart"]["result"][0]["meta"]["priceHint"])
+        df['Volume'] = df['Volume'].fillna(0).astype(np.int64)
+
+        if intraday:
+            df.index.name = "Datetime"
+        else:
+            df.index.name = "Date"
+
+        if not actions:
+            df = df.drop(columns=["Dividends", "Stock Splits", "Capital Gains"], errors='ignore')
+        if not keepna:
+            data_colnames = _PRICE_COLNAMES_ + ['Volume'] + ['Dividends', 'Stock Splits', 'Capital Gains']
+            data_colnames = [c for c in data_colnames if c in df.columns]
+            mask_nan_or_zero = (df[data_colnames].isna() | (df[data_colnames] == 0)).all(axis=1)
+            df = df.drop(mask_nan_or_zero.index[mask_nan_or_zero])
+
+        if interval != interval_user:
+            df = self._resample(df, interval, interval_user, period_user)
+
+        if df.empty:
+            msg = f'{self.ticker}: yfinance returning OHLC: EMPTY'
+        elif len(df) == 1:
+            msg = f'{self.ticker}: yfinance returning OHLC: {df.index[0]} only'
+        else:
+            msg = f'{self.ticker}: yfinance returning OHLC: {df.index[0]} -> {df.index[-1]}'
+        logger.debug(msg)
+
+        df = df._consolidate()
+
+        if self._cache['reconstruct_start_interval'] is not None and self._cache['reconstruct_start_interval'] == interval:
+            self._cache['reconstruct_start_interval'] = None
+
+        ctx['df'] = df
         return ctx
 
     def history(self, period=period_default, interval="1d",

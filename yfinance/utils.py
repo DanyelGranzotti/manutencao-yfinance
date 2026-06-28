@@ -1118,6 +1118,22 @@ def _append_table_block_line(table_add, k2, k2_values_str, block_format):
         table_add += prefix + f"{k2}: " + k2_values_str + "\n"
     return table_add
 
+def _process_inner_k2(table_add, k2_values_str, i, concat_short_lines, block_format, current_line, k2):
+    if len(current_line) > 0 and (len(current_line) + len(k2_values_str) > 40):
+        table_add += current_line + '\n'
+        current_line = ''
+    if concat_short_lines:
+        if current_line == '':
+            current_line += ' '*5 + ("- " if i == 0 else "  ") + '| '
+        else:
+            current_line += '.  '
+        current_line += f"{k2}: " + k2_values_str
+    else:
+        table_add += ' '*5 + ("- " if i == 0 else "  ")
+        table_add = _append_table_block_line(table_add, k2, k2_values_str, block_format)
+    return table_add, current_line
+
+
 def generate_list_table_from_dict_universal(data: dict, bullets: bool=True, title: str=None, concat_keys=[]) -> str:
     """
     Generate a list-table for the docstring showing permitted keys/values.
@@ -1135,18 +1151,9 @@ def generate_list_table_from_dict_universal(data: dict, bullets: bool=True, titl
         current_line = ''
         for i, k2 in enumerate(k_keys):
             k2_values_str = _format_table_k2_values(k2, values[k2])
-            if len(current_line) > 0 and (len(current_line) + len(k2_values_str) > 40):
-                table_add += current_line + '\n'
-                current_line = ''
-            if concat_short_lines:
-                if current_line == '':
-                    current_line += ' '*5 + ("- " if i == 0 else "  ") + '| '
-                else:
-                    current_line += '.  '
-                current_line += f"{k2}: " + k2_values_str
-            else:
-                table_add += ' '*5 + ("- " if i == 0 else "  ")
-                table_add = _append_table_block_line(table_add, k2, k2_values_str, block_format)
+            table_add, current_line = _process_inner_k2(
+                table_add, k2_values_str, i, concat_short_lines, block_format, current_line, k2
+            )
         if current_line:
             table_add += current_line + '\n'
         table += table_add
